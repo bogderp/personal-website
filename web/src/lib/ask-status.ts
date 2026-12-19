@@ -58,7 +58,7 @@ export async function initAskStatus(el: HTMLElement, fetchFn: typeof fetch = fet
     else target.append(text.slice(0, at), reachLink(text.slice(at, at + 9)), text.slice(at + 9));
   } else {
     target.append(text);
-    if (state === "site_limit") target.append(" ", reachLink(el.dataset.reach ?? ""));
+    if (state !== "available") target.append(" ", reachLink(el.dataset.reach ?? ""));
   }
   el.removeAttribute("data-pending");
 }

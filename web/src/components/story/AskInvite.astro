@@ -4,7 +4,7 @@ import { getEntry } from "astro:content";
 const { status, chat } = (await getEntry("askAgent", "ask-agent"))!.data;
 // The grid stack sizes the line to the longest state, so landing the answer never moves the page.
 const reach = "Reach out";
-const lines = [status.available, status.visitor_limit, `${status.site_limit} ${reach}`, status.unavailable];
+const lines = [status.available, status.visitor_limit, `${status.site_limit} ${reach}`, `${status.unavailable} ${reach}`];
 ---
 
 <div class="ask-invite">

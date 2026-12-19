@@ -22,7 +22,7 @@ test.describe("home agent status @both", () => {
         const line = page.locator("p.api-status .line");
         await expect(line).toContainText(flat(status[state]));
         await expect(page.locator("p.api-status")).not.toHaveAttribute("data-pending", "");
-        await expect(page.locator("p.api-status a[href='#contact']")).toHaveCount(state === "visitor_limit" || state === "site_limit" ? 1 : 0);
+        await expect(page.locator("p.api-status a[href='#contact']")).toHaveCount(state === "available" ? 0 : 1);
         await expect(page.locator("p.api-status")).toHaveAttribute("data-state", state);
         await expect(page.locator("p.api-status .dot")).toHaveAttribute("aria-hidden", "true");
       });

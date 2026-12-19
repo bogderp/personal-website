@@ -27,12 +27,12 @@ const reply = (state: string) => vi.fn().mockResolvedValue(new Response(JSON.str
 const line = () => el.querySelector(".line")!;
 
 describe("initAskStatus", () => {
-  it("each state sets its copy, state hook and clears data-pending; only visitor_limit and site_limit carry a reach link", async () => {
+  it("each state sets its copy, state hook and clears data-pending; every state but available carries a reach link", async () => {
     for (const [state, text, links] of [
       ["available", status.available, 0],
       ["visitor_limit", status.visitor_limit, 1],
       ["site_limit", status.site_limit, 1],
-      ["unavailable", status.unavailable, 0],
+      ["unavailable", status.unavailable, 1],
     ] as const) {
       el.setAttribute("data-pending", "");
       await initAskStatus(el, reply(state));
@@ -55,10 +55,10 @@ describe("initAskStatus", () => {
     expect(line().textContent).toBe(status.visitor_limit);
   });
 
-  it("unavailable shows exactly the offline text with no link", async () => {
+  it("unavailable shows the offline text, then a reach link", async () => {
     await initAskStatus(el, reply("unavailable"));
-    expect(line().textContent).toBe(status.unavailable);
-    expect(el.querySelector("a")).toBeNull();
+    expect(line().textContent).toBe(`${status.unavailable} ${el.dataset.reach}`);
+    expect(el.querySelector("a[href='#contact']")?.textContent).toBe(el.dataset.reach);
   });
 
   it("a rejected or over-4-second fetch shows the unavailable line", async () => {

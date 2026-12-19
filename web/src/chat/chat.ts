@@ -83,10 +83,22 @@ export function mountChat(root: HTMLElement, deps: ChatDeps = {}): void {
     terms.hidden = false;
   }
 
+  function reachOut(label: string): HTMLAnchorElement {
+    const a = h("a", { href: "#contact" }, label);
+    a.addEventListener("click", (e) => {
+      e.preventDefault();
+      void openContactModal({ source: "chat" });
+    });
+    return a;
+  }
+
   function showUnavailable(line: string, retry: boolean, tone = "unavailable"): void {
     shell.terms.remove();
     shell.form.hidden = true;
-    shell.status.replaceChildren(h("p", {}, h("span", { class: "status-dot", "data-tone": tone, "aria-hidden": "true" }), line), contactButton(false));
+    // The words "reach out" in the owner's copy open the contact modal, as on home.
+    const at = line.search(/reach out/i);
+    const text: (string | Node)[] = at < 0 ? [line] : [line.slice(0, at), reachOut(line.slice(at, at + 9)), line.slice(at + 9)];
+    shell.status.replaceChildren(h("p", {}, h("span", { class: "status-dot", "data-tone": tone, "aria-hidden": "true" }), ...text), contactButton(false));
     if (retry) shell.status.append(button(copy.chat.retry, () => void init()));
   }
 
