@@ -1,6 +1,7 @@
 import asyncio
 import hashlib
 import json
+import shutil
 import time
 from pathlib import Path
 
@@ -298,3 +299,78 @@ async def test_response_streams_incrementally(tmp_path):
     await app(scope, receive, send)
     assert chunks[0].startswith(b"event: source")
     assert len(chunks) >= 4
+
+
+WRITTEN_YAML = """\
+- id: first
+  order: 0
+  question: What is the first thing?
+  answer: It is the first answer.
+- id: second
+  order: 1
+  question: And the second?
+  answer: It is the second answer.
+- id: third
+  order: 2
+  question: The third?
+  answer: It is the third answer.
+"""
+
+
+def written_client(make_client, tmp_path, **overrides):
+    shutil.copytree(CONTENT, tmp_path / "content")
+    (tmp_path / "content" / "ask.yaml").write_text(WRITTEN_YAML)
+    return make_client(chat_content_dir=tmp_path / "content", **overrides)
+
+
+def test_written_id_puts_that_question_and_answer_into_the_model_history_and_persists(
+    make_client, tmp_path
+):
+    client, deps = written_client(make_client, tmp_path)
+    cid = conv(client)
+    assert say(client, cid, "what does that mean", written=["first"]).status_code == 200
+    assert deps.model.requests[0].messages == [
+        {"role": "user", "content": "What is the first thing?"},
+        {"role": "assistant", "content": "It is the first answer."},
+        {"role": "user", "content": "what does that mean"},
+    ]
+    say(client, cid, "and then?")
+    assert deps.model.requests[1].messages[:2] == deps.model.requests[0].messages[:2]
+    assert len(deps.model.requests[1].messages) == 5
+
+
+def test_unknown_and_surplus_written_ids_are_ignored(make_client, tmp_path):
+    client, deps = written_client(make_client, tmp_path)
+    cid = conv(client)
+    r = say(client, cid, "hi", written=["nope", "first", "first", "second", "third", "../x"])
+    assert r.status_code == 200
+    roles = [m["content"] for m in deps.model.requests[0].messages]
+    assert roles == [
+        "What is the first thing?",
+        "It is the first answer.",
+        "And the second?",
+        "It is the second answer.",
+        "hi",
+    ]
+    cid2 = conv(client)
+    assert say(client, cid2, "hi", written=["nope"]).status_code == 200
+    assert [m["content"] for m in deps.model.requests[1].messages] == ["hi"]
+
+
+def test_malformed_written_is_422(make_client, tmp_path):
+    client, _ = written_client(make_client, tmp_path)
+    r = say(client, conv(client), written="first")
+    assert (r.status_code, r.json()["field"]) == (422, "written")
+
+
+def test_written_ids_do_not_move_turn_or_rate_counters(make_client, tmp_path):
+    def snapshot(written):
+        client, deps = written_client(make_client, tmp_path / ("w" if written else "n"))
+        cid = conv(client)
+        assert say(client, cid, "hi", **({"written": written} if written else {})).status_code == 200
+        with deps.store.immediate() as con:
+            turns = con.execute("SELECT user_turns FROM conversations").fetchall()
+            counters = con.execute("SELECT key, n FROM counters").fetchall()
+        return turns, sorted((k.split(":")[0], n) for k, n in counters)
+
+    assert snapshot(["first", "second"]) == snapshot(None)

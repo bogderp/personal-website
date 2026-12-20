@@ -5,7 +5,7 @@ import { outcomeView } from "./limits-ui";
 import { textThinking, type Thinking } from "./thinking";
 import { canParticle, particleThinking } from "./thinking-particles";
 import { replayClient } from "./thinking-replay";
-import { ChatOutcomeError, type ChatEvent, type OutcomeBody } from "./types";
+import { ChatOutcomeError, type ChatEvent, type OutcomeBody, type SendMeta } from "./types";
 import { renderMarkdown } from "./markdown";
 import { flyIn, pushUp } from "./send-motion";
 import { addTurn, button, buildShell, fill, h, setSources, type ChatCopy, type Turn } from "./view";
@@ -35,6 +35,8 @@ export function mountChat(root: HTMLElement, deps: ChatDeps = {}): void {
   let failures = 0;
   let stale = false;
   let lastQuestion = "";
+  // Ids (never text) of written answers shown since the last send; the server resolves them into history.
+  let written: string[] = [];
   const mountedAt = performance.now() - (deps.priorMs ?? 0);
   const answers = new WeakMap<HTMLElement, string>();
   let pause: ReturnType<typeof setTimeout> | undefined;
@@ -137,14 +139,15 @@ export function mountChat(root: HTMLElement, deps: ChatDeps = {}): void {
     if (!picks.length) return;
     if (entry.note) turn.actions.append(h("p", { class: "note muted" }, entry.note));
     const row = h("div", { "data-suggest": true });
-    for (const p of picks) row.append(button(p.question, () => showWritten(p.question, p.answer)));
+    for (const p of picks) row.append(button(p.question, () => showWritten(p.id, p.question, p.answer)));
     turn.actions.append(row);
   }
 
   // The owner's written answer, played through the live-answer path: thinking, then a paced reveal. No request.
-  async function showWritten(question: string, answer: string): Promise<void> {
+  async function showWritten(id: string, question: string, answer: string): Promise<void> {
     if (busy) return;
     busy = true;
+    if (!written.includes(id)) written.push(id);
     clearNotice();
     setUsable(false);
     shell.terms.hidden = true;
@@ -239,7 +242,10 @@ export function mountChat(root: HTMLElement, deps: ChatDeps = {}): void {
     clearNotice();
     setUsable(false);
     // Taken before the proof of work, so a slow solve never counts as human typing time.
-    const meta = { website: shell.honeypot.value, elapsed: Math.round(performance.now() - mountedAt) };
+    const meta: SendMeta = { website: shell.honeypot.value, elapsed: Math.round(performance.now() - mountedAt) };
+    const sentIds = written;
+    written = [];
+    if (sentIds.length) meta.written = sentIds;
     input.value = "";
     root.dataset.started = "";
     // Out of the way at send, so the composer is pinned to the foot before the conversation opens.
@@ -253,6 +259,7 @@ export function mountChat(root: HTMLElement, deps: ChatDeps = {}): void {
     const titles = new Map<string, string>();
     beginThinking(turn);
     let finished = false;
+    let saved = false;
     try {
       if (!conv && !(await openConversation())) {
         turn.el.remove();
@@ -263,12 +270,15 @@ export function mountChat(root: HTMLElement, deps: ChatDeps = {}): void {
       }
       for await (const ev of client.send(conv!, question, meta)) {
         thinking.onEvent(ev);
+        if (ev.type === "done") saved = true;
         finished = handle(ev, turn, titles, question) || finished;
       }
       if (!finished) handleOutcome({ outcome: "agent_unavailable" }, turn, question);
     } catch {
       handleOutcome({ outcome: "agent_unavailable" }, turn, question);
     } finally {
+      // A send without a done saved nothing server-side, so the next one must carry the ids again.
+      if (!saved) written = [...sentIds, ...written.filter((i) => !sentIds.includes(i))];
       settle(turn);
     }
   }

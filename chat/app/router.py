@@ -164,6 +164,9 @@ async def chat(request: Request) -> Response:
         return _rejected("website")
     if elapsed is not None and (not isinstance(elapsed, int) or isinstance(elapsed, bool)):
         return _rejected("elapsed")
+    written = body.get("written", [])
+    if not isinstance(written, list) or not all(isinstance(i, str) for i in written):
+        return _rejected("written")
     visitor = _visitor(request, deps)
     try:
         known = _known_conversation(deps, cid, visitor)
@@ -178,6 +181,7 @@ async def chat(request: Request) -> Response:
         website=website,
         elapsed=elapsed,
         visitor=visitor,
+        written=written,
     )
     try:
         first = await anext(events)

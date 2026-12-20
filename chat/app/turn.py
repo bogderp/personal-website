@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 
 from app.botdefence import is_bot_message
 from app.deps import Deps
-from app.knowledge import estimate_tokens
+from app.knowledge import estimate_tokens, written_pairs
 from app.ledger import Denied, Reservation, cost_micro, worst_case_micro
 from app.limits import Conversation
 from app.model import Finished, ModelRequest, ProviderError, TextDelta, ToolCall, Usage
@@ -152,16 +152,23 @@ def _history(deps: Deps, conversation_id: str) -> list[dict[str, str]]:
     return [{"role": r, "content": c} for r, c in rows]
 
 
-def _save_exchange(deps: Deps, conversation_id: str, question: str, answer: str) -> None:
+def _save_exchange(
+    deps: Deps,
+    conversation_id: str,
+    question: str,
+    answer: str,
+    written: list[dict[str, str]] | None = None,
+) -> None:
     with deps.store.immediate() as con:
         row = con.execute(
             "SELECT COALESCE(MAX(idx), -1) FROM messages WHERE conversation_id = ?",
             (conversation_id,),
         ).fetchone()
-        for offset, (role, content) in enumerate((("user", question), ("assistant", answer))):
+        new = [*(written or []), {"role": "user", "content": question}, {"role": "assistant", "content": answer}]
+        for offset, m in enumerate(new):
             con.execute(
                 "INSERT INTO messages (conversation_id, idx, role, content) VALUES (?, ?, ?, ?)",
-                (conversation_id, row[0] + 1 + offset, role, content),
+                (conversation_id, row[0] + 1 + offset, m["role"], m["content"]),
             )
 
 
@@ -196,6 +203,7 @@ async def run_turn(
     website: str,
     elapsed: int | None,
     visitor: str,
+    written: list[str] | None = None,
 ) -> AsyncIterator[SseEvent]:
     started = time.time()
     st = _Outcome()
@@ -250,6 +258,12 @@ async def run_turn(
         except StoreError:
             yield deny("agent_unavailable", "store_unreadable")
             return
+        # Owner-written answers the visitor read client-side; ids only, resolved here, never counted as turns.
+        pairs = written_pairs(s.content_dir / "ask.yaml", written or [])
+        prior = [
+            m for q, a in pairs for m in ({"role": "user", "content": q}, {"role": "assistant", "content": a})
+        ]
+        history = [*history, *prior]
         held = deps.ledger.reserve("chat", _reserve_amount(deps, history, question), time.time())
         if isinstance(held, Denied):
             yield deny(held.outcome, held.limit_name, retry_after=held.retry_after)
@@ -341,7 +355,7 @@ async def run_turn(
         st.outcome = "off_topic" if st.refusal else "answered"
         if answer:
             try:
-                _save_exchange(deps, conversation_id, question, answer)
+                _save_exchange(deps, conversation_id, question, answer, prior)
             except StoreError:
                 st.flags.append("history_not_saved")
 

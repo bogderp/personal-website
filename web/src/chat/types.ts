@@ -13,7 +13,7 @@ export type ChatStatus = {
   limits: { msg_max_chars: number; turns_per_conv: number; convs_per_visitor_day: number };
 };
 
-export type SendMeta = { website: string; elapsed: number | null };
+export type SendMeta = { website: string; elapsed: number | null; written?: string[] };
 
 export type Challenge = { challenge_id: string; nonce: string; bits: number; expires_in: number };
 

@@ -14,9 +14,9 @@ vi.mock("../../src/contact/modal", () => ({ openContactModal: vi.fn(() => Promis
 
 const copy = parse(readFileSync(resolve(process.cwd(), "../content/example/ask-agent.yaml"), "utf8"));
 const SUGGEST = [
-  { question: "What has Bogdan built?", answer: "Written one." },
-  { question: "How does he work with agents?", answer: "Written two." },
-  { question: "Third question", answer: "Written three." },
+  { id: "built", question: "What has Bogdan built?", answer: "Written one." },
+  { id: "agents", question: "How does he work with agents?", answer: "Written two." },
+  { id: "third", question: "Third question", answer: "Written three." },
 ];
 const LIMITS = { msg_max_chars: 600, turns_per_conv: 7, convs_per_visitor_day: 4 };
 const ok = (state: ChatStatus["state"] = "available"): ChatStatus => ({ state, limits: LIMITS });
@@ -499,7 +499,7 @@ describe("outcomes", () => {
       await new Promise((r) => setTimeout(r, 0));
       return w.ms;
     };
-    const suggest = [{ question: "Q one", answer: "a b c d e" }, SUGGEST[1]];
+    const suggest = [{ id: "one", question: "Q one", answer: "a b c d e" }, SUGGEST[1]];
     await started(c, { sleep, random: () => 0.5, suggest });
     ask("weather?");
     await vi.waitFor(() => expect(root.querySelectorAll("[data-suggest] button")).toHaveLength(2));
@@ -525,6 +525,25 @@ describe("outcomes", () => {
     c.send = events({ type: "text", delta: "Live." }, { type: "done", message_id: "m2", refusal: false });
     ask("again?");
     await vi.waitFor(() => expect(root.querySelectorAll(".turn")[2]?.textContent).toContain("Live."));
+  });
+
+  it("the next send carries the ids of written answers shown since the last one, then clears them", async () => {
+    const c = fake();
+    c.send = events({ type: "sources", doc_ids: [] }, { type: "done", message_id: "m", refusal: true });
+    await started(c, { sleep: async () => {}, random: () => 0 });
+    ask("weather?");
+    await vi.waitFor(() => expect(root.querySelectorAll("[data-suggest] button")).toHaveLength(2));
+    expect(vi.mocked(c.send).mock.calls[0]![2]).not.toHaveProperty("written");
+    (root.querySelector("[data-suggest] button") as HTMLElement).click();
+    await ready();
+    ask("what does that mean");
+    await vi.waitFor(() => expect(c.send).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(c.send).mock.calls[1]![2]).toMatchObject({ written: [SUGGEST[0]!.id] });
+    expect(JSON.stringify(vi.mocked(c.send).mock.calls[1])).not.toContain(SUGGEST[0]!.answer);
+    await ready();
+    ask("and another");
+    await vi.waitFor(() => expect(c.send).toHaveBeenCalledTimes(3));
+    expect(vi.mocked(c.send).mock.calls[2]![2]).not.toHaveProperty("written");
   });
 
   it("a refusal with answer text shows that text once, no canned line, plus the two suggestions", async () => {

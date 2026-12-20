@@ -97,6 +97,30 @@ def _common_questions(path: Path) -> str | None:
     return "\n\n".join(f"Q: {e['question'].strip()}\nA: {e['answer'].strip()}" for e in ordered)
 
 
+# Mirrors the shipped suggestion count (web/src/lib/chat-copy.ts).
+SUGGESTIONS = 2
+
+
+def written_pairs(path: Path, ids: list[str]) -> list[tuple[str, str]]:
+    """Q/A pairs for the first SUGGESTIONS distinct known ids, in request order; unknown ids drop."""
+    try:
+        raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError):
+        return []
+    if not isinstance(raw, list):
+        return []
+    by_id = {
+        e["id"]: (e["question"].strip(), e["answer"].strip())
+        for e in raw
+        if isinstance(e, dict)
+        and isinstance(e.get("id"), str)
+        and isinstance(e.get("question"), str)
+        and isinstance(e.get("answer"), str)
+    }
+    picked = [i for n, i in enumerate(ids) if i in by_id and i not in ids[:n]]
+    return [by_id[i] for i in picked[:SUGGESTIONS]]
+
+
 def load_knowledge(settings: ChatSettings) -> Knowledge:
     path = settings.chat_knowledge_dir / BUNDLE
     if not path.is_file():
