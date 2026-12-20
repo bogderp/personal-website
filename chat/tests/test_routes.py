@@ -367,7 +367,9 @@ def test_written_ids_do_not_move_turn_or_rate_counters(make_client, tmp_path):
     def snapshot(written):
         client, deps = written_client(make_client, tmp_path / ("w" if written else "n"))
         cid = conv(client)
-        assert say(client, cid, "hi", **({"written": written} if written else {})).status_code == 200
+        assert (
+            say(client, cid, "hi", **({"written": written} if written else {})).status_code == 200
+        )
         with deps.store.immediate() as con:
             turns = con.execute("SELECT user_turns FROM conversations").fetchall()
             counters = con.execute("SELECT key, n FROM counters").fetchall()

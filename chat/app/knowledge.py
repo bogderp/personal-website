@@ -102,10 +102,10 @@ SUGGESTIONS = 2
 
 
 def written_pairs(path: Path, ids: list[str]) -> list[tuple[str, str]]:
-    """Q/A pairs for the first SUGGESTIONS distinct known ids, in request order; unknown ids drop."""
+    """Q/A pairs for the first SUGGESTIONS distinct known ids, in request order."""
     try:
         raw = yaml.safe_load(path.read_text(encoding="utf-8"))
-    except (OSError, yaml.YAMLError):
+    except OSError, yaml.YAMLError:
         return []
     if not isinstance(raw, list):
         return []

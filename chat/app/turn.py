@@ -164,7 +164,11 @@ def _save_exchange(
             "SELECT COALESCE(MAX(idx), -1) FROM messages WHERE conversation_id = ?",
             (conversation_id,),
         ).fetchone()
-        new = [*(written or []), {"role": "user", "content": question}, {"role": "assistant", "content": answer}]
+        new = [
+            *(written or []),
+            {"role": "user", "content": question},
+            {"role": "assistant", "content": answer},
+        ]
         for offset, m in enumerate(new):
             con.execute(
                 "INSERT INTO messages (conversation_id, idx, role, content) VALUES (?, ?, ?, ?)",
@@ -258,10 +262,12 @@ async def run_turn(
         except StoreError:
             yield deny("agent_unavailable", "store_unreadable")
             return
-        # Owner-written answers the visitor read client-side; ids only, resolved here, never counted as turns.
+        # Written answers the visitor read client-side: resolved from ids, never counted as turns.
         pairs = written_pairs(s.content_dir / "ask.yaml", written or [])
         prior = [
-            m for q, a in pairs for m in ({"role": "user", "content": q}, {"role": "assistant", "content": a})
+            m
+            for q, a in pairs
+            for m in ({"role": "user", "content": q}, {"role": "assistant", "content": a})
         ]
         history = [*history, *prior]
         held = deps.ledger.reserve("chat", _reserve_amount(deps, history, question), time.time())
